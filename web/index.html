@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>冰箱開飯</title>
+  <link rel="stylesheet" href="/style.css">
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="/"><span class="brand-mark" aria-hidden="true">食</span>冰箱開飯</a>
+    <div class="top-actions"><span id="mode" class="mode"></span><button id="sample" class="ghost" type="button">試用示範收據</button></div>
+  </header>
+  <main class="shell">
+    <section class="hero" aria-labelledby="hero-title">
+      <div>
+        <h1 id="hero-title">今晚煮什麼？</h1>
+        <p>用家裡的庫存規劃晚餐，知道缺多少、先用哪一批。</p>
+      </div>
+      <div class="hero-facts">
+        <div><strong id="available-count">—</strong><span>有庫存的食材</span></div>
+        <div><strong id="urgent-count">—</strong><span>接近標示日期</span></div>
+      </div>
+    </section>
+    <div class="workbench">
+      <section class="planner" aria-labelledby="planner-title">
+        <div class="section-heading"><h2 id="planner-title">晚餐規劃</h2><span id="date"></span></div>
+        <form id="plan-form" class="plan-form">
+          <label>份數<input id="servings" name="servings" type="number" min="1" max="8" value="2" required></label>
+          <label>最多補買幾種<input id="max-buy" name="max_buy" type="number" min="0" max="5" value="1" required></label>
+          <label>指定食材<select id="focus" name="focus"><option value="">不限</option></select></label>
+          <label class="exclusion">排除食材<input id="excludes" name="excludes" placeholder="例如 雞蛋、花生"></label>
+          <button class="primary" type="submit">找晚餐</button>
+        </form>
+        <form id="ask-form" class="ask-form">
+          <label class="visually-hidden" for="ask">一起規劃晚餐</label>
+          <input id="ask" placeholder="例如 改成三人份，不買東西" maxlength="400" required>
+          <button class="secondary" type="submit">送出</button>
+        </form>
+        <div id="plans" aria-live="polite"></div>
+        <details id="trace">
+          <summary>這次怎麼算</summary>
+          <ol id="trace-steps"></ol>
+        </details>
+        <section class="explore">
+          <h3>用食材找更多食譜</h3>
+          <form id="discover-form" class="ask-form">
+            <label class="visually-hidden" for="external-ingredient">搜尋食材</label>
+            <select id="external-ingredient"></select>
+            <button class="secondary" type="submit">查食譜 API</button>
+          </form>
+          <div id="discover-results" aria-live="polite"></div>
+        </section>
+      </section>
+      <aside class="pantry" aria-labelledby="pantry-title">
+        <div class="section-heading"><h2 id="pantry-title">冰箱庫存</h2><button id="manual" class="text-button" type="button">＋登記</button></div>
+        <label class="upload">
+          <span class="upload-icon" aria-hidden="true">↑</span>
+          <span><strong>匯入收據或清單</strong><small>PNG、JPG 或 CSV</small></span>
+          <input id="receipt" type="file" accept=".png,.jpg,.jpeg,.csv" aria-label="匯入收據或清單">
+        </label>
+        <div id="stock" class="stock" aria-live="polite"></div>
+        <details><summary>最近的庫存紀錄</summary><div id="journal"></div></details>
+      </aside>
+    </div>
+    <footer>日期取自使用者填寫的標示。下廚前請核對包裝和保存情況。</footer>
+  </main>
+  <dialog id="dialog">
+    <div class="dialog-top"><h2 id="dialog-title"></h2><button id="close-dialog" class="text-button" type="button" aria-label="關閉">關閉</button></div>
+    <div id="dialog-body"></div>
+  </dialog>
+  <div id="toast" class="toast" role="status" hidden></div>
+</body>
+</html>

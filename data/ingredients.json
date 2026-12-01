@@ -1,0 +1,18 @@
+{
+  "豆腐": {"unit": "g", "aliases": ["嫩豆腐", "板豆腐", "tofu", "豆腐絲"], "api": "tofu"},
+  "番茄": {"unit": "g", "aliases": ["蕃茄", "牛番茄", "大番茄", "tomatoes", "tomato"], "api": "tomatoes"},
+  "雞蛋": {"unit": "顆", "aliases": ["蛋", "雞卵", "eggs", "egg"], "api": "eggs"},
+  "紅蘿蔔": {"unit": "g", "aliases": ["胡蘿蔔", "carrots", "carrot"], "api": "carrots"},
+  "青蔥": {"unit": "g", "aliases": ["蔥", "蔥花", "spring onions", "scallion"], "api": "spring_onions"},
+  "白飯": {"unit": "g", "aliases": ["熟白飯", "炒飯用白飯", "cooked rice"], "api": "rice"},
+  "雞胸肉": {"unit": "g", "aliases": ["雞胸", "chicken breast"], "api": "chicken_breast"},
+  "醬油": {"unit": "mL", "aliases": ["soy sauce", "薄鹽醬油"], "api": "soy_sauce"},
+  "食用油": {"unit": "mL", "aliases": ["油", "沙拉油", "植物油", "vegetable oil"], "api": "vegetable_oil"},
+  "高麗菜": {"unit": "g", "aliases": ["甘藍", "包心菜", "cabbage"], "api": "cabbage"},
+  "蒜頭": {"unit": "g", "aliases": ["大蒜", "garlic"], "api": "garlic"},
+  "牛奶": {"unit": "mL", "aliases": ["鮮奶", "milk"], "api": "milk"},
+  "花生": {"unit": "g", "aliases": ["土豆仁", "peanuts"], "api": "peanuts"},
+  "豬肉": {"unit": "g", "aliases": ["豬絞肉", "pork"], "api": "pork"},
+  "蝦仁": {"unit": "g", "aliases": ["蝦", "prawns", "shrimp"], "api": "prawns"},
+  "義大利麵": {"unit": "g", "aliases": ["義麵", "spaghetti", "pasta"], "api": "spaghetti"}
+}

@@ -1,0 +1,129 @@
+import concurrent.futures
+import tempfile
+import unittest
+from datetime import date
+from pathlib import Path
+from unittest.mock import patch
+from urllib.error import URLError
+
+import recipe_api
+from kitchen import DATA, Kitchen, KitchenError, demo_receipt, normalize_row, rows_from_csv, shopping_csv
+from talk import recognize_options
+from web_demo import preview_bytes
+
+
+class FridgeTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.day = date(2026, 12, 1)
+        self.fridge = Kitchen(Path(self.tmp.name) / "test.sqlite3")
+        self.fridge.setup(seed=True, today=self.day)
+        self.options = {"servings": 2, "max_buy": 0, "excludes": ["雞蛋"], "focus": "豆腐"}
+
+    def add_sample(self):
+        preview = demo_receipt()
+        return self.fridge.add(preview["rows"], action_id="receipt-1", fingerprint=preview["fingerprint"])
+
+    def total_tofu(self):
+        return sum(row["quantity"] for row in self.fridge.state(today=self.day)["lots"]
+                   if row["name"] == "豆腐" and (row["days"] is None or row["days"] >= 0))
+
+    def test_labeled_expired_lot_is_excluded(self):
+        plan = self.fridge.plan({**self.options, "focus": "豆腐", "max_buy": 2}, self.day)
+        match = next(dish for dish in plan["matched"] if dish["id"] == "tomato-tofu")
+        self.assertEqual(match["missing"], [
+            {"name": "豆腐", "quantity": 180, "unit": "g"},
+            {"name": "番茄", "quantity": 200, "unit": "g"},
+        ])
+
+    def test_preview_is_read_only_and_import_changes_menu(self):
+        preview = preview_bytes("demo_receipt.png", (DATA / "demo_receipt.png").read_bytes())
+        self.assertEqual(self.total_tofu(), 120)
+        self.assertEqual(len(preview["rows"]), 2)
+        self.assertEqual(preview["fingerprint"], demo_receipt()["fingerprint"])
+        self.add_sample()
+        self.assertEqual(self.total_tofu(), 420)
+        self.assertEqual(self.fridge.plan(self.options, self.day)["matched"][0]["id"], "tomato-tofu")
+
+    def test_duplicate_receipt_and_idempotent_confirmation(self):
+        original = self.add_sample()
+        self.assertTrue(self.add_sample()["replayed"])
+        self.assertEqual(original["id"], "receipt-1")
+        sample = demo_receipt()
+        with self.assertRaisesRegex(KitchenError, "已入庫"):
+            self.fridge.add(sample["rows"], action_id="receipt-2", fingerprint=sample["fingerprint"])
+        self.assertEqual(self.total_tofu(), 420)
+
+    def test_earliest_lot_cooking_and_undo(self):
+        self.add_sample()
+        cooked = self.fridge.cook("tomato-tofu", self.options, action_id="cook-1", today=self.day)
+        tofu = [row for row in cooked["lots"] if row["name"] == "豆腐"]
+        self.assertEqual([row["quantity"] for row in tofu], [120, 180])
+        self.assertEqual(self.total_tofu(), 120)
+        self.assertTrue(self.fridge.cook("tomato-tofu", self.options, action_id="cook-1", today=self.day)["replayed"])
+        self.fridge.undo_cook(cooked["id"], action_id="undo-1")
+        self.assertEqual(self.total_tofu(), 420)
+        with self.assertRaises(KitchenError):
+            self.fridge.undo_cook(cooked["id"], action_id="undo-2")
+
+    def test_concurrent_confirmation_allocates_stock_once(self):
+        self.add_sample()
+        def confirm(number):
+            try:
+                self.fridge.cook("tomato-tofu", self.options, action_id=f"cook-{number}", today=self.day)
+                return True
+            except KitchenError:
+                return False
+        with concurrent.futures.ThreadPoolExecutor(max_workers=2) as tasks:
+            self.assertEqual(sum(tasks.map(confirm, [1, 2])), 1)
+        self.assertEqual(self.total_tofu(), 120)
+
+    def test_unknown_units_and_failed_cook_preserve_stock(self):
+        with self.assertRaises(KitchenError):
+            normalize_row({"name": "豆腐", "quantity": 1, "unit": "盒"})
+        with self.assertRaises(KitchenError):
+            self.fridge.cook("tomato-tofu", self.options, action_id="cook-1", today=self.day)
+        self.assertEqual(self.total_tofu(), 120)
+        self.assertEqual(self.fridge.state(today=self.day)["history"], [])
+
+    def test_scaled_servings_preferences_and_follow_up(self):
+        self.add_sample()
+        initial = recognize_options("兩人份，不吃蛋，想用豆腐，最多補買兩種")
+        new = recognize_options("改成三人份，不買", initial)
+        self.assertEqual(new, {"servings": 3, "max_buy": 0, "excludes": ["雞蛋"], "focus": "豆腐"})
+        menu = self.fridge.plan(new, self.day)["closest"]
+        self.assertEqual(menu["needed"][0]["quantity"], 450)
+        candidates = self.fridge.plan({**new, "max_buy": 2, "focus": ""}, self.day)["matched"]
+        self.assertFalse(any(item["name"] == "雞蛋" for recipe in candidates for item in recipe["needed"]))
+
+    def test_normalize_csv_and_excel_output(self):
+        rows = rows_from_csv("食材,數量,單位\n板豆腐,0.3,kg\n".encode("utf-8-sig"))
+        self.assertEqual(normalize_row(rows[0])["units"], 300_000)
+        self.assertIn("番茄,200,g", shopping_csv([
+            {"name": "番茄", "quantity": 200, "unit": "g"}
+        ]).decode("utf-8-sig"))
+
+    @patch("recipe_api.fetch")
+    def test_public_api_search_filters_results_and_formats_source(self, fetch):
+        fetch.return_value = {"meals": [{"idMeal": "52772", "strMeal": "Recipe fixture"}]}
+        result = recipe_api.search("chicken breast")
+        fetch.assert_called_once_with("filter", i="chicken_breast")
+        self.assertTrue(result["live"])
+        self.assertEqual(result["results"][0]["url"], "https://www.themealdb.com/meal/52772")
+
+    @patch("recipe_api.fetch", side_effect=URLError("offline fixture"))
+    def test_public_recipe_fallback_retains_provenance(self, fetch):
+        result = recipe_api.search("豆腐")
+        self.assertFalse(result["live"])
+        self.assertEqual(result["source"], "專題食譜庫")
+        self.assertIn("番茄豆腐煮", {row["name"] for row in result["results"]})
+
+    def test_saved_household_preferences_reopen(self):
+        self.fridge.save_excludes(["蛋", "花生", "雞蛋"])
+        reopened = Kitchen(self.fridge.path)
+        self.assertEqual(reopened.state(today=self.day)["excludes"], ["雞蛋", "花生"])
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1,0 +1,2 @@
+-r requirements-maf.txt
+chainlit==2.12.0
