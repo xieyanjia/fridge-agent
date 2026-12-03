@@ -14,11 +14,11 @@ from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from threading import Timer
-from urllib.parse import urlsplit
+from urllib.parse import parse_qs, urlsplit
 from uuid import uuid4
 
 import recipe_api
-from kitchen import DATA, INGREDIENTS, ROOT, Kitchen, KitchenError, demo_receipt, receipt_hash, rows_from_csv, shopping_csv
+from kitchen import DATA, INGREDIENTS, RECIPES, ROOT, Kitchen, KitchenError, demo_receipt, receipt_hash, rows_from_csv
 from talk import menu_by_id, recognize_options
 
 PUBLIC = ROOT / "web"
@@ -26,6 +26,9 @@ FILES = {
     "/": (PUBLIC / "index.html", "text/html; charset=utf-8"),
     "/style.css": (PUBLIC / "style.css", "text/css; charset=utf-8"),
     "/app.js": (PUBLIC / "app.js", "text/javascript; charset=utf-8"),
+    "/recipe_browser.js": (PUBLIC / "recipe_browser.js", "text/javascript; charset=utf-8"),
+    "/recipe_locale.js": (PUBLIC / "recipe_locale.js", "text/javascript; charset=utf-8"),
+    "/recipe-zh.json": (DATA / "recipe_zh.json", "application/json; charset=utf-8"),
     "/demo-receipt.png": (DATA / "demo_receipt.png", "image/png"),
     "/demo-receipt.csv": (DATA / "demo_receipt.csv", "text/csv; charset=utf-8"),
 }
@@ -43,7 +46,10 @@ class DemoServer(ThreadingHTTPServer):
             from maf_app import run_plan
             return asyncio.run(run_plan(self.kitchen, options))
         plan = self.kitchen.plan(options)
-        plan["trace"] = ["讀取冰箱庫存", "依份數與排除食材比對食譜", "計算採買缺口"]
+        plan["trace"] = ["讀取冰箱庫存", "依份數與忌口比對家傳私房菜與家庭隨手菜", "計算採買缺口"]
+        if plan["needs_discovery"]:
+            plan["discovery"] = recipe_api.cached_search(plan["options"]["focus"])
+            plan["trace"].append("自動搜尋指定食材的公開食譜，供額外參考；份量仍以已核對做法計算")
         return plan
 
 
@@ -59,7 +65,8 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Referrer-Policy", "no-referrer")
         self.send_header("Content-Security-Policy",
                          "default-src 'self'; script-src 'self'; style-src 'self'; "
-                         "img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; "
+                         "connect-src 'self' https://www.themealdb.com https://api.mymemory.translated.net; "
+                         "img-src 'self' data: blob:; frame-ancestors 'none'; base-uri 'none'; "
                          "form-action 'self'; object-src 'none'")
         if filename:
             self.send_header("Content-Disposition", f'attachment; filename="{filename}"')
@@ -88,6 +95,19 @@ class Handler(BaseHTTPRequestHandler):
             self.json_response({**self.server.kitchen.state(), "mode": "MAF Workflow" if self.server.use_maf
                                 else "本機試用", "demo": self.server.demo,
                                 "ingredients": list(INGREDIENTS)})
+        elif path == "/api/calendar":
+            query = parse_qs(urlsplit(self.path).query)
+            try:
+                self.json_response(self.server.kitchen.calendar(
+                    month=query.get("month", [None])[0], day=query.get("day", [None])[0]))
+            except KitchenError as error:
+                self.json_response({"error": str(error)}, HTTPStatus.BAD_REQUEST)
+        elif path == "/api/family-recipes":
+            self.json_response({"recipes": [
+                {**recipe, "units": {name: INGREDIENTS[name]["unit"] for name in recipe["ingredients"]}}
+                for recipe in RECIPES]})
+        elif path == "/api/recipe-status":
+            self.json_response(recipe_api.provider_status())
         else:
             self.json_response({"error": "找不到這個頁面。"}, HTTPStatus.NOT_FOUND)
 
@@ -122,6 +142,14 @@ class Handler(BaseHTTPRequestHandler):
         elif path == "/api/add":
             result = kitchen.add(request.get("rows", []), action_id=action_id,
                                  fingerprint=request.get("fingerprint"))
+        elif path == "/api/stock/edit":
+            result = kitchen.update_lot(request.get("lot_id"), request.get("row", {}),
+                                        action_id=action_id, expected_revision=request.get("expected_revision"))
+        elif path == "/api/stock/delete":
+            result = kitchen.delete_lot(request.get("lot_id"), action_id=action_id,
+                                        expected_revision=request.get("expected_revision"))
+        elif path == "/api/stock/restore":
+            result = kitchen.undo_inventory(request.get("event_id", ""), action_id=action_id)
         elif path == "/api/preferences":
             result = {"excludes": kitchen.save_excludes(request.get("excludes", []))}
         elif path in ("/api/plan", "/api/ask"):
@@ -138,16 +166,27 @@ class Handler(BaseHTTPRequestHandler):
             result = kitchen.undo_cook(request.get("event_id", ""), action_id=action_id)
         elif path == "/api/discover":
             selected = request.get("ingredient", "豆腐")
+            provider = request.get("provider")
+            recipe_api.active_provider(provider)
             if self.server.use_maf:
                 from maf_app import remote_search
-                result = asyncio.run(remote_search(selected))
+                result = asyncio.run(remote_search(selected, provider))
             else:
-                result = recipe_api.search(selected)
+                result = recipe_api.cached_search(selected, provider)
         elif path == "/api/details":
-            result = recipe_api.lookup(request.get("meal_id", ""))
+            try:
+                if self.server.use_maf:
+                    from maf_app import remote_details
+                    result = asyncio.run(remote_details(request.get("meal_id", "")))
+                else:
+                    result = recipe_api.lookup(request.get("meal_id", ""))
+            except recipe_api.PublicRecipeConnectionError as error:
+                result = {"live": False, "source": "TheMealDB", "message": str(error),
+                          "browser_fallback": error.browser_fallback}
         elif path == "/api/shopping":
             menu = menu_by_id(self.server.plan(request.get("options", {})), request.get("recipe_id", ""))
-            self.response(shopping_csv(menu["missing"]), "text/csv; charset=utf-8", filename="shopping-list.csv")
+            from shopping_card import shopping_png
+            self.response(shopping_png(menu), "image/png", filename="shopping-list.png")
             return
         else:
             self.json_response({"error": "找不到這個操作。"}, HTTPStatus.NOT_FOUND)

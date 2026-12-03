@@ -9,7 +9,8 @@ from uuid import uuid4
 import chainlit as cl
 from dotenv import load_dotenv
 
-from kitchen import DATA, ROOT, Kitchen, KitchenError, demo_receipt, normalize_row, shopping_csv
+from kitchen import DATA, ROOT, Kitchen, KitchenError, demo_receipt, normalize_row
+from shopping_card import shopping_png
 from maf_app import dinner_agent, remote_search, run_plan, web_recipe_search
 from talk import kitchen_summary, menu_by_id, plan_summary, recognize_options
 from web_demo import preview_bytes
@@ -99,7 +100,9 @@ async def open_dish(action: cl.Action):
         lines += ["", "做法", *[f"{i}. {line}" for i, line in enumerate(menu["steps"], 1)]]
         actions, files = [], []
         if menu["missing"]:
-            files.append(cl.File(name="shopping-list.csv", content=shopping_csv(menu["missing"]), display="inline"))
+            card = shopping_png(menu)
+            files.append(cl.Image(name="採買清單", content=card, display="inline"))
+            files.append(cl.File(name="shopping-list.png", content=card, display="inline"))
         else:
             actions.append(cl.Action(name="finish_cooking", label="確認煮完，扣庫存",
                                      payload={**action.payload, "operation": uuid4().hex}))

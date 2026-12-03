@@ -14,5 +14,19 @@
   "花生": {"unit": "g", "aliases": ["土豆仁", "peanuts"], "api": "peanuts"},
   "豬肉": {"unit": "g", "aliases": ["豬絞肉", "pork"], "api": "pork"},
   "蝦仁": {"unit": "g", "aliases": ["蝦", "prawns", "shrimp"], "api": "prawns"},
-  "義大利麵": {"unit": "g", "aliases": ["義麵", "spaghetti", "pasta"], "api": "spaghetti"}
+  "義大利麵": {"unit": "g", "aliases": ["義麵", "spaghetti", "pasta"], "api": "spaghetti"},
+  "牛肉": {"unit": "g", "aliases": ["牛肉片", "牛絞肉", "beef"], "api": "beef"},
+  "牛排": {"unit": "g", "aliases": ["steak"], "api": "beef"},
+  "雞腿肉": {"unit": "g", "aliases": ["去骨雞腿肉", "chicken thighs"], "api": "chicken_thighs"},
+  "魚片": {"unit": "g", "aliases": ["魚肉", "fish"], "api": "fish"},
+  "馬鈴薯": {"unit": "g", "aliases": ["洋芋", "potato", "potatoes"], "api": "potatoes"},
+  "地瓜": {"unit": "g", "aliases": ["番薯", "甘藷", "sweet potato"], "api": "sweet_potatoes"},
+  "花椰菜": {"unit": "g", "aliases": ["青花菜", "綠花椰菜", "broccoli"], "api": "broccoli"},
+  "青江菜": {"unit": "g", "aliases": ["小白菜", "bok choy"], "api": "pak_choi"},
+  "菠菜": {"unit": "g", "aliases": ["spinach"], "api": "spinach"},
+  "香菇": {"unit": "g", "aliases": ["鮮香菇", "shiitake mushrooms"], "api": "shiitake_mushrooms"},
+  "杏鮑菇": {"unit": "g", "aliases": ["king oyster mushroom"], "api": "king_oyster_mushrooms"},
+  "金針菇": {"unit": "g", "aliases": ["enoki mushrooms"], "api": "enoki_mushrooms"},
+  "洋蔥": {"unit": "g", "aliases": ["onion", "onions"], "api": "onion"},
+  "麵條": {"unit": "g", "aliases": ["麵", "noodles"], "api": "noodles"}
 }

@@ -12,7 +12,7 @@ server = FastMCP("Fridge Data")
 
 @server.tool()
 def read_recipe_catalog() -> str:
-    """Read the project recipe catalog with checked ingredient quantities."""
+    """Read this family's private recipes, with distinctive names and measured ingredients."""
     return (DATA / "recipes.json").read_text(encoding="utf-8")
 
 

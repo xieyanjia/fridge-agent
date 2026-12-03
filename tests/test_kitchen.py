@@ -107,17 +107,18 @@ class FridgeTests(unittest.TestCase):
     @patch("recipe_api.fetch")
     def test_public_api_search_filters_results_and_formats_source(self, fetch):
         fetch.return_value = {"meals": [{"idMeal": "52772", "strMeal": "Recipe fixture"}]}
-        result = recipe_api.search("chicken breast")
+        result = recipe_api.search("chicken breast", "themealdb")
         fetch.assert_called_once_with("filter", i="chicken_breast")
         self.assertTrue(result["live"])
         self.assertEqual(result["results"][0]["url"], "https://www.themealdb.com/meal/52772")
 
     @patch("recipe_api.fetch", side_effect=URLError("offline fixture"))
     def test_public_recipe_fallback_retains_provenance(self, fetch):
-        result = recipe_api.search("豆腐")
+        result = recipe_api.search("豆腐", "themealdb")
         self.assertFalse(result["live"])
-        self.assertEqual(result["source"], "專題食譜庫")
-        self.assertIn("番茄豆腐煮", {row["name"] for row in result["results"]})
+        self.assertEqual(result["source"], "TheMealDB")
+        self.assertEqual(result["results"], [])
+        self.assertIn("私房菜", result["message"])
 
     def test_saved_household_preferences_reopen(self):
         self.fridge.save_excludes(["蛋", "花生", "雞蛋"])

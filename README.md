@@ -37,23 +37,36 @@ git push -u origin feature/my-change
 
 ## 一分鐘打開 Demo
 
-在 Windows 解壓後雙擊 **Start_Demo.cmd**。也可在這個資料夾執行：
+日常使用與 HTTP MCP 展示可雙擊 **Start_App.cmd**，或在已安裝依賴的 Python 3.12 環境執行 `python run_app.py --browser`。這個入口先啟動並驗證本機食譜 MCP，再以 MAF 模式啟動 8763 網頁；保留 `instance/kitchen.sqlite3` 的既有庫存，不加入示範食材，且固定關閉 Azure／Ollama 模型。可用本機 `PANTRY_PYTHON` 環境變數指定 Python 執行檔。`Start_Demo.cmd` 則仍是隔離庫存的示範入口。
+
+需要 Python 3.10 以上。第一次先安裝圖片輸出套件，再於 Windows 雙擊 **Start_Demo.cmd**，或直接啟動：
 
 ```powershell
+python -m pip install -r requirements-web.txt
 python web_demo.py --demo --browser
 ```
 
-打開 [http://127.0.0.1:8760](http://127.0.0.1:8760)。這個模式只需要 Python 3.10 以上，會建立獨立的示範庫存。關閉終端機可結束 Demo。日常試用可省略 `--demo`，以空白的家庭庫存開始，後續操作會保存在 `instance/kitchen.sqlite3`。
+打開 [http://127.0.0.1:8760](http://127.0.0.1:8760)。這個模式會建立獨立的示範庫存。關閉終端機可結束 Demo。日常試用可省略 `--demo`，以空白的家庭庫存開始，後續操作會保存在 `instance/kitchen.sqlite3`。
+
+## 日常操作
+
+- 庫存每列右側的 **⋯** 可編輯名稱、剩餘量、單位、標示日期與位置，也可移除該批庫存。移除保留紀錄，可從最近紀錄或日曆復原。
+- 展開 **篩選與排序** 可搜尋食材、篩選位置及日期，選擇冷凍優先、冷藏優先、日期、名稱或最近登記順序。瀏覽器會記住偏好。
+- 私房菜缺料時，按 **查看做法 → 製作採買圖片 → 下載圖片**，取得附菜名、份數、日期、勾選框及需補數量的 PNG。
+- **廚房日曆** 以台北時間記錄每天入庫、烹煮、修改、移除與復原。只顯示實際登記的操作，不把規劃或下載清單當成已購買。
+- **家庭食譜本** 可翻閱全部私房菜，包括「海陸空全餐」「媽媽的夕陽鍋」等家庭特色示範食譜。食譜本先供閱讀；實際扣料前仍需用晚餐規劃核對庫存。
+
+「我家的私房菜」首次開啟只顯示招呼與輸入框，送出需求後才產生料理建議。在文字框輸入「今晚兩人吃，想用牛肉，不要雞蛋」，按 Enter 或「傳送」。Shift + Enter 可換行，中文選字時的 Enter 不會傳送。接著說「改成三人份」會沿用上一輪的食材、忌口及補買條件；對話保留文字紀錄，最新建議才顯示可操作的菜卡。原本人數、食材等選單收在輸入框正下方的「調整晚餐條件」。
 
 ## 6 分鐘展示流程
 
 | 時間 | 操作 | 老師看得到的結果 |
 |---|---|---|
-| 0:00–1:00 | 選兩人份、指定豆腐、最多補買一種，排除雞蛋 | 蔥香煎豆腐缺 **180 g**。庫存中已過標示日期的 200 g 批次仍可查到。 |
-| 1:00–2:00 | 上傳 `data/demo_receipt.png`，或點「試用示範收據」。核對後按「確認入庫」 | 新增嫩豆腐 300 g 和番茄 200 g。可用豆腐由 120 g 變成 **420 g**，「番茄豆腐煮」變成庫存足夠。 |
+| 0:00–1:00 | 選兩人份、指定豆腐、最多補買一種，排除雞蛋 | 「阿嬤的金磚小被被」缺 **180 g** 豆腐。庫存中已過標示日期的 200 g 批次仍可查到。 |
+| 1:00–2:00 | 上傳 `data/demo_receipt.png`，或點「試用示範收據」。核對後按「確認入庫」 | 新增嫩豆腐 300 g 和番茄 200 g。可用豆腐由 120 g 變成 **420 g**，「我家的紅白小火山」變成庫存足夠。 |
 | 2:00–3:00 | 輸入「改成三人份，不買」 | 保留豆腐和排除雞蛋。兩人份豆腐 300 g 換算為三人份 450 g，最接近的菜還缺 **30 g 豆腐**。 |
-| 3:00–4:30 | 改回「兩人份」。查看番茄豆腐煮，確認煮完，再撤銷 | 依批次用掉 120 g 和 180 g。庫存由 420 g 變成 **120 g**，撤銷後回到 **420 g**。 |
-| 4:30–5:15 | 選豆腐或雞胸肉，點「查食譜 API」 | 顯示 TheMealDB 查詢結果與來源。外部回應不可用時，畫面標示並列出內建食譜。 |
+| 3:00–4:30 | 改回「兩人份」。查看我家的紅白小火山，確認煮完，再撤銷 | 依批次用掉 120 g 和 180 g。庫存由 420 g 變成 **120 g**，撤銷後回到 **420 g**。 |
+| 4:30–5:15 | 選豆腐或雞胸肉，點「查食譜 API」 | 顯示公開查詢結果與來源。暫時斷線時使用上次成功資料，並標示原取得時間。 |
 | 5:15–6:00 | 展開「這次怎麼算」，或切到 DevUI | 展示實際 Workflow 步驟與檔案型 MCP。 |
 
 ## 在 VS Code 啟用 MAF 與 Chainlit
@@ -69,13 +82,29 @@ if (-not (Test-Path .env)) { Copy-Item .env.example .env }
 
 開啟 [http://127.0.0.1:8000](http://127.0.0.1:8000)。可貼上「兩人份，不吃雞蛋，想用豆腐，最多補買一種」，接著輸入 `/示範收據`、`/庫存`、`/食譜 豆腐`。點選聊天訊息底下的操作，就能確認入庫、查看食譜、確認煮完與撤銷。若要修改辨識結果，可輸入 `/修正 1 嫩豆腐 300 g`，再點新預覽的確認鍵。
 
-MAF 可單獨搭配本機 Web。若先練課堂後端，可安裝 `requirements-maf.txt`，再執行：
+MAF 可單獨搭配本機 Web。若先練課堂後端，可安裝 `requirements-maf.txt` 與 `requirements-web.txt`，再執行：
 
 ```powershell
 .\.venv\Scripts\python.exe web_demo.py --demo --maf --browser
 ```
 
 工作流每次建立新的試算。SQLite 保留家庭狀態。示範模式讀取內附樣本收據的對應明細，真正的多模態辨識請切換 Azure 或 Ollama。
+
+### 家庭私房菜與公開食譜
+
+上方「我家的私房菜」讀取家庭專用食譜資料，包含特色名稱、家中口味、做法與計量食材；庫存不足時再比對家庭隨手菜，仍保留人數、指定／排除食材、標示日期和補買上限。所有可製作菜色支援確認煮完、依批次扣庫存與撤銷，必要調味料也會列入用量。
+
+下方「找找其他料理」只查詢 [TheMealDB](https://www.themealdb.com/api.php)。課堂示範使用公開教育測試 key `1`，不需個人註冊或付款。中文食材先在內部對應成英文，先依食材查詢；若服務明確回傳空結果，再依菜名補充搜尋並簡短註明。每次最多顯示 12 道，保留命中總數，來源統一放在區塊底部；使用者不會看到英文查詢詞、連線方式、更新時間或逐列重複來源。
+
+菜名與食材優先使用 `data/recipe_zh.json` 的繁體中文詞彙。需要翻譯時，若桌面瀏覽器已有可用的 [Chrome Translator](https://developer.chrome.com/docs/ai/translator-api) 語言包，先使用本機翻譯；否則使用 [MyMemory 公開 GET API](https://mymemory.translated.net/doc/spec.php) 的匿名有限額度。只傳送公開食譜文字，不傳家庭庫存、對話、忌口、金鑰或 email。名稱先翻，完整做法在點開時才翻，成功譯文限量快取 30 日；單段請求不超過 480 UTF-8 bytes，保留原數字，份量只翻譯單位字詞、不換算用量。未取得的翻譯會明示部分原文，詳情可展開原文核對；這項翻譯服務不會增加或替換食譜來源。
+
+後端單次請求時限為 10 秒，暫時的連線失敗或伺服器錯誤會間隔 0.25 秒再重試一次；HTTP MCP 時限為 45 秒。成功的搜尋與完整做法保存在獨立的 `instance/themealdb-cache.sqlite3`，重開程式仍保留。搜尋 6 小時、做法 24 小時內可直接讀取；更新失敗時可使用 30 日內的上次資料，畫面僅簡短提示使用先前結果，原取得時間仍保留在資料中。失敗回應不會覆蓋成功資料，搜尋最多 64 筆、做法 256 筆，與冰箱庫存分開保存。可用 `PANTRY_RECIPE_CACHE` 指定位置。
+
+使用公開教育 key `1` 時，後端暫時無法連線且沒有快取，網頁會改由瀏覽器向同一個 TheMealDB 官方 API 請求，時限 8 秒；不是切換食譜來源。瀏覽器成功取得的搜尋及做法另有限量本機快取，斷線可保留 30 日。私人金鑰、驗證拒絕、額度、權限與憑證錯誤不啟用這項備援，也不會關閉憑證檢查或變更代理設定。第一次查詢、又沒有任何已存資料且兩端都無法連線時，仍會誠實提示無法取得資料。
+
+上方家庭私房菜仍可離線規劃，不會貼成外部 API 結果；公開結果也不直接扣除庫存。
+
+缺料時會列出差額與採買清單；庫存不足、指定與排除條件衝突時，不會宣稱可以立即製作。未知食材不編造烹調方式，改提供其他食材的替代建議，需明確選擇後才變更指定食材。
 
 ### 啟用對話與自訂收據辨識
 
@@ -89,7 +118,9 @@ MAF 可單獨搭配本機 Web。若先練課堂後端，可安裝 `requirements-
 
 ### 啟用 HTTP MCP 和 DevUI
 
-另開一個終端機，執行 `.\.venv\Scripts\python.exe mcp_recipes.py`。在環境設定填入 `PANTRY_RECIPE_MCP_URL=http://127.0.0.1:8765/mcp`，再重新啟動介面。原型以本機 loopback 驗證 Streamable HTTP。部署時可改成組內維護的受控 MCP URL。
+`Start_App.cmd` 會先呼叫 `mcp_local.py`，透過 MCP initialize 與 tools/list 驗證本機食譜服務，再啟動網頁。也可手動執行 `.\.venv\Scripts\python.exe mcp_local.py start`，並在 `.env` 設定 `PANTRY_RECIPE_MCP_URL=http://127.0.0.1:8765/mcp` 後，啟動 `web_demo.py --maf --port 8763`。搜尋與查看公開做法都會經過 Streamable HTTP MCP 的 `find_public_recipes`／`public_recipe_details`；伺服器未就緒時仍可退回直接 API，後端會保留實際 transport 供開發驗證，使用者介面不顯示技術細節。
+
+這是本機獨立服務之間的 HTTP MCP 呼叫；部署到其他伺服器時，可改成受控的遠端 MCP URL。只有明確的 loopback 連線使用不讀取代理環境的 HTTP client，外部服務保留正常代理與 TLS 驗證。MCP 服務只存取公開食譜，不需要 Azure 模型或模型金鑰。
 
 另開終端機執行 `.\.venv\Scripts\python.exe devui_demo.py`，到 [http://127.0.0.1:8080](http://127.0.0.1:8080) 選「晚餐規劃」。可試用「兩人份，不吃蛋，想用豆腐」或貼入 JSON `{"servings":2,"max_buy":1,"excludes":["雞蛋"],"focus":"豆腐"}`。開啟 Tracing 可看 Workflow 各步驟。這是教室本機開發用途。
 
@@ -101,12 +132,12 @@ MAF 可單獨搭配本機 Web。若先練課堂後端，可安裝 `requirements-
 | Azure OpenAI、Ollama | `maf_app.py` 的兩種模型來源 |
 | 文字生成、串流、影像 | `maf_app.py` 的 Agent 與 `chainlit_app.py` 的訊息事件 |
 | 多輪、函數呼叫 | `talk.py` 的條件延續，MAF Agent Session 和庫存查詢工具 |
-| 網搜、食譜 API | `maf_app.py` 的 Responses 網搜，`recipe_api.py` 的 TheMealDB |
+| 網搜、食譜 API | Responses 網搜、TheMealDB 公開食譜 API |
 | 自建 MCP、遠端 MCP、檔案型 MCP | `mcp_files.py` 的 stdio 與 `mcp_recipes.py` 的 Streamable HTTP |
 | 多重 Agent、Workflow | 收據辨識與晚餐規劃 Agent，三步驟規劃流程 |
 | Agent Skill | `app_skills/dinner-planning/SKILL.md` 與規則資源 |
 | Chainlit、DevUI | `chainlit_app.py` 與 `devui_demo.py` |
-| 檔案、狀態持久化 | CSV 匯入與採買清單、`kitchen.py` 的 SQLite 庫存交易 |
+| 檔案、狀態持久化 | CSV 匯入、PNG 採買圖片、SQLite 庫存與日曆紀錄 |
 
 ## 測試與來源
 
