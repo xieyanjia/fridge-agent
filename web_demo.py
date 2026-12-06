@@ -158,7 +158,30 @@ class Handler(BaseHTTPRequestHandler):
                 message = str(request.get("message", "")).strip()[:400]
                 if not message:
                     raise KitchenError("輸入人數、要用的食材或補買上限。")
-                options = recognize_options(message, request.get("previous"))
+                #options = recognize_options(message, request.get("previous"))
+
+                if os.getenv("PANTRY_LLM") == "azure":
+                    from azure_ai import understand_request
+
+                    try:
+                        options = understand_request(
+                            message,
+                            request.get("previous")
+                        )
+                        print("[Azure AI]", options)
+
+                    except Exception as error:
+                        import traceback
+                        traceback.print_exc()
+                        raise KitchenError(
+                            "Azure AI 暫時無法完成料理需求解析。"
+                        )
+                else:
+                    options = recognize_options(
+                        message,
+                        request.get("previous")
+                    )
+
             result = self.server.plan(options)
         elif path == "/api/cook":
             result = kitchen.cook(request.get("recipe_id"), request.get("options", {}), action_id=action_id)

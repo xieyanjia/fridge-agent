@@ -33,7 +33,8 @@ def main() -> None:
         parser.error("請先在 Python 3.12 環境安裝 requirements-maf.txt 與 requirements-web.txt。")
 
     # This launcher intentionally keeps all paid/local model inference off.
-    os.environ["PANTRY_LLM"] = "demo"
+    #os.environ["PANTRY_LLM"] = "demo"
+    os.environ.setdefault("PANTRY_LLM", "demo")
     os.environ["PANTRY_DEMO"] = "0"
     os.environ["PANTRY_FILE_MCP"] = "1"
     os.environ["PANTRY_RECIPE_MCP_URL"] = f"http://127.0.0.1:{args.mcp_port}/mcp"
@@ -42,9 +43,12 @@ def main() -> None:
     os.environ["PANTRY_DB"] = str((database if database.is_absolute() else ROOT / database).resolve())
     os.chdir(ROOT)
     try:
-        ready = start(args.mcp_port, timeout=12)
+        ready = start(args.mcp_port, timeout=120)
+        print("[MCP]", ready)
     except Exception:
-        parser.error("食譜 MCP 尚未就緒。可執行 python mcp_local.py check 檢查服務。")
+        import traceback
+        traceback.print_exc()
+        raise
     if not ready.get("ready"):
         parser.error("食譜 MCP 尚未就緒，沒有啟動網頁。")
 

@@ -452,7 +452,18 @@ class Kitchen:
              today: date | None = None) -> dict:
         today = today or today_local()
         options = plan_options(request)
-        recipe = next((item for item in fallback_catalog() if item["id"] == recipe_id), None)
+        
+        recipe = AI_RECIPES.get(recipe_id)
+
+        if recipe is None:
+            recipe = next(
+                (
+                    item for item in fallback_catalog()
+                    if item["id"] == recipe_id
+                ),
+                None
+            )
+
         if not recipe:
             raise KitchenError("請從最新的晚餐規劃選擇一道菜。")
         if set(recipe["ingredients"]).intersection(options["excludes"]):
@@ -519,10 +530,22 @@ def plan_options(request: dict) -> dict:
         raise KitchenError("人數和補買種數請輸入整數。") from error
     if not 1 <= servings <= 8 or not 0 <= max_buy <= 5:
         raise KitchenError("人數請選 1–8 人，補買種數請選 0–5 種。")
+    
     focus = clean(request.get("focus"))
-    return {"servings": servings, "max_buy": max_buy,
-            "excludes": parse_excludes(request.get("excludes", [])),
-            "focus": ingredient(focus) if focus else ""}
+
+    focus_names = [
+        ingredient(name.strip())
+        for name in focus.replace("，", "、")
+                         .replace(",", "、").split("、")
+        if name.strip()
+    ]
+
+    return {
+        "servings": servings,
+        "max_buy": max_buy,
+        "excludes": parse_excludes(request.get("excludes", [])),
+        "focus": "、".join(dict.fromkeys(focus_names))
+    }
 
 
 def match_recipe(recipe: dict, lots: list[dict], servings: int, today: date) -> dict:
@@ -566,37 +589,193 @@ def fallback_catalog(selected: str = "") -> list[dict]:
             if not selected or selected in recipe["ingredients"]]
 
 
-def plan_menus(lots: list[dict], options: dict, today: date, recipes: list[dict]) -> dict:
+AI_RECIPES = {}
+
+
+def create_ai_recipes(lots, options, today):
+    from azure_ai import generate_recipes
+
+    inventory = [
+        {
+            "name": lot["name"],
+            "quantity": public_amount(lot["quantity"]),
+            "unit": lot["unit"]
+        }
+        for lot in lots
+        if not lot.get("archived")
+        and (not lot["expiry"]
+             or lot["expiry"] >= today.isoformat())
+    ]
+
+    allowed_units = {
+        name: info["unit"]
+        for name, info in INGREDIENTS.items()
+    }
+
+    for lot in inventory:
+        allowed_units[lot["name"]] = lot["unit"]
+
+    print("[AI] Starting recipe generation", flush=True)
+    generated = generate_recipes(
+        options, inventory, allowed_units
+    )
+
+    print("[AI Generated]", generated, flush=True)
+    required = {
+        name for name in options["focus"].split("、")
+        if name
+    }
+
     excluded = set(options["excludes"])
+    accepted = []
+
+    for recipe in generated:
+        try:
+            ingredients = recipe["ingredients"]
+
+            if not isinstance(ingredients, dict):
+                raise ValueError("invalid ingredients object")
+
+            if not ingredients:
+                raise ValueError("empty ingredients")
+
+            if not required.issubset(ingredients):
+                raise ValueError("missing required ingredients")
+
+            if excluded.intersection(ingredients):
+                raise ValueError("excluded ingredients")
+
+            if any(name not in allowed_units
+                   for name in ingredients):
+                raise ValueError("unknown ingredient or unit")
+
+            quantities = {
+                name: Decimal(str(qty))
+                for name, qty in ingredients.items()
+            }
+
+            if any(not qty.is_finite() or qty <= 0
+                   for qty in quantities.values()):
+                raise ValueError("invalid quantities")
+
+            steps = recipe["steps"]
+
+            if not isinstance(steps, list) or not steps:
+                raise ValueError("missing steps")
+
+            if not all(isinstance(s, str) for s in steps):
+                raise ValueError("invalid steps")
+
+            new_recipe = {
+                "id": "ai-" + uuid4().hex,
+                "name": str(recipe["name"]),
+                "minutes": int(recipe["minutes"]),
+                "servings": int(recipe["servings"]),
+                "ingredients": {
+                    name: str(qty)
+                    for name, qty in quantities.items()
+                },
+                "units": {
+                    name: allowed_units[name]
+                    for name in ingredients
+                },
+                "steps": steps,
+                "source": "Azure AI 生成食譜",
+                "note": "AI 生成，料理前請確認做法與份量。"
+            }
+
+            if new_recipe["servings"] != options["servings"]:
+                raise ValueError("wrong servings")
+
+            if not 1 <= new_recipe["minutes"] <= 600:
+                raise ValueError("invalid duration")
+
+            match = match_recipe(
+                new_recipe,
+                lots,
+                options["servings"],
+                today
+            )
+
+            if len(match["missing"]) > options["max_buy"]:
+                raise ValueError("shopping limit exceeded")
+
+            AI_RECIPES[new_recipe["id"]] = new_recipe
+            accepted.append(new_recipe)
+
+        except (KeyError, ValueError, TypeError,
+                ArithmeticError, KitchenError) as error:
+            print("[AI Rejected]", str(error), flush=True)
+            continue
+
+    print("[AI Accepted]", accepted, flush=True)
+    return accepted
+
+def plan_menus(lots: list[dict], options: dict, today: date, recipes: list[dict], *, allow_ai=True) -> dict:
+    excluded = set(options["excludes"])
+    required = {
+        name for name in options["focus"].split("、")
+        if name
+    }
     def rank(catalog):
         menus = [
         match_recipe(recipe, lots, options["servings"], today)
         for recipe in catalog
         if not excluded.intersection(recipe["ingredients"])
-        and (not options["focus"] or options["focus"] in recipe["ingredients"])
+        and required.issubset(recipe["ingredients"])
         ]
         menus.sort(key=lambda menu: (len(menu["missing"]), -len(menu["urgent"]),
                                     menu["minutes"], menu["id"]))
         return menus
 
     ranked = rank(recipes)
-    needs_discovery = bool(options["focus"] and options["focus"] not in excluded and not ranked)
+    needs_discovery = bool(len(required) == 1 and not required.intersection(excluded) and not ranked)
     # Preserve the familiar recipes when one is already ready to cook. Otherwise
     # try quantified simple dishes instead of stopping at an empty catalogue.
     if not any(not menu["missing"] for menu in ranked):
         ids = {recipe["id"] for recipe in recipes}
         ranked = rank([*recipes, *(recipe for recipe in SIMPLE_RECIPES if recipe["id"] not in ids)])
     matches = [menu for menu in ranked if len(menu["missing"]) <= options["max_buy"]][:5]
+
+    ai_failed = False
+    if allow_ai and not matches and os.getenv("PANTRY_LLM") == "azure":
+        if not required.intersection(excluded):
+            try:
+                ai_recipes = create_ai_recipes(
+                    lots, options, today
+                )
+
+                if ai_recipes:
+                    ranked = sorted([*ranked, *rank(ai_recipes)], key=lambda menu: (len(menu["missing"]), -len(menu["urgent"]), menu["minutes"], menu["id"]))
+
+                    matches = [
+                        menu for menu in ranked
+                        if len(menu["missing"])
+                        <= options["max_buy"]
+                    ][:5]
+
+                    if matches:
+                        needs_discovery = False
+                        print("[AI Recipes] Generated recipes:",
+                              len(ai_recipes))
+
+            except Exception as error:
+                ai_failed = True
+                import traceback
+                traceback.print_exc()
+
     closest = ranked[0] if ranked else None
     message = ""
     alternatives = []
     if any(menu["id"].startswith("simple-") for menu in matches):
         message = "已加入我家的隨手菜；每道菜都依目前庫存與份數計算，有缺料時會列出需補買的份量。"
+    if any(menu["id"].startswith("ai-") for menu in matches):
+        message = "已加入 Azure AI 生成食譜，並依目前庫存核算缺料。"
     if not matches and closest:
         lacks = "、".join(f"{row['name']} {row['quantity']:g} {row['unit']}" for row in closest["missing"])
         message = f"目前無法在補買 {options['max_buy']} 種的限制內備齊 {options['servings']} 人份。可參考「{closest['name']}」，仍需補買：{lacks}。"
     elif not ranked:
-        if options["focus"] in excluded:
+        if required.intersection(excluded):
             message = f"「{options['focus']}」同時被指定使用與排除。請先調整其中一項條件。"
         else:
             message = f"目前沒有「{options['focus']}」的已核對做法，以下另列其他食材的建議，選擇後可改用該食材規劃。"
@@ -604,11 +783,13 @@ def plan_menus(lots: list[dict], options: dict, today: date, recipes: list[dict]
             alternative_options = {**options, "focus": ""}
             # Alternate ingredients are explicitly separate; they never count as
             # satisfying the user's original focus or exclusions.
-            alternative_plan = plan_menus(lots, alternative_options, today, recipes)
+            alternative_plan = plan_menus(lots, alternative_options, today, recipes, allow_ai=False)
             alternatives = (alternative_plan["matched"] or
                             ([alternative_plan["closest"]] if alternative_plan["closest"] else []))[:3]
         if not options["focus"]:
             message = "目前排除條件涵蓋所有已知做法。請保留至少一種能使用的食材，再規劃料理。"
+    if ai_failed and not matches:
+        message = "AI 食譜生成失敗，請查看伺服器紀錄後重試。 " + message
     return {"options": options, "matched": matches, "closest": closest,
             "message": message, "alternatives": alternatives, "needs_discovery": needs_discovery,
             "today": today.isoformat()}
